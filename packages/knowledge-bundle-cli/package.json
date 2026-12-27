@@ -1,0 +1,16 @@
+{
+  "name": "@cxl-ai/knowledge-bundle-cli",
+  "version": "0.1.0",
+  "type": "module",
+  "bin": {
+    "cxl-kb-build": "./bin/cxl-kb-build.mjs"
+  },
+  "exports": {
+    ".": "./src/index.mjs"
+  },
+  "scripts": {
+    "build": "node --check bin/cxl-kb-build.mjs && node --check src/index.mjs",
+    "test": "node --check src/index.mjs",
+    "clean": "true"
+  }
+}

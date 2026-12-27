@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cxl-ai.internal/schemas/knowledge-bundle.schema.json",
+  "title": "CxlAiKnowledgeBundle",
+  "type": "object",
+  "required": ["version", "chunks", "routes", "glossary", "unsupported", "guards"],
+  "properties": {
+    "version": { "type": "string" },
+    "chunks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "docId", "docTitle", "sectionId", "sectionTitle", "content", "module", "source", "priority"],
+        "properties": {
+          "id": { "type": "string" },
+          "docId": { "type": "string" },
+          "docTitle": { "type": "string" },
+          "sectionId": { "type": "string" },
+          "sectionTitle": { "type": "string" },
+          "content": { "type": "string" },
+          "module": { "type": "string" },
+          "source": { "type": "string" },
+          "priority": { "type": "integer" },
+          "audience": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "可选受众隔离标签（如 TENANT / DISTRIBUTOR）；为空表示默认通道可见"
+          }
+        }
+      }
+    },
+    "routes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path", "title", "module", "authorities"],
+        "properties": {
+          "path": { "type": "string" },
+          "title": { "type": "string" },
+          "module": { "type": "string" },
+          "authorities": { "type": "array", "items": { "type": "string" } },
+          "audience": { "type": "array", "items": { "type": "string" } },
+          "suggestedQuestions": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "glossary": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["term", "description"],
+        "properties": {
+          "term": { "type": "string" },
+          "english": { "type": "string" },
+          "module": { "type": "string" },
+          "description": { "type": "string" }
+        }
+      }
+    },
+    "unsupported": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "triggers", "text"],
+        "properties": {
+          "id": { "type": "string" },
+          "triggers": { "type": "array", "items": { "type": "string" } },
+          "text": { "type": "string" }
+        }
+      }
+    },
+    "guards": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "module", "triggers", "answer"],
+        "properties": {
+          "id": { "type": "string" },
+          "module": { "type": "string" },
+          "triggers": { "type": "array", "items": { "type": "string" } },
+          "answer": { "type": "string" }
+        }
+      }
+    }
+  }
+}
