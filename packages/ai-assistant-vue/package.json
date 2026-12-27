@@ -14,7 +14,7 @@
     "vue": "^3.4.0"
   },
   "dependencies": {
-    "@cxl-ai/ai-assistant-core": "workspace:*"
+    "@cxl-ai/ai-assistant-core": "0.1.0"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",

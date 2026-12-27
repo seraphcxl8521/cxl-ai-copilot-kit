@@ -17,7 +17,7 @@ importers:
   packages/ai-assistant-vue:
     dependencies:
       '@cxl-ai/ai-assistant-core':
-        specifier: workspace:*
+        specifier: 0.1.0
         version: link:../ai-assistant-core
       vue:
         specifier: ^3.4.0
