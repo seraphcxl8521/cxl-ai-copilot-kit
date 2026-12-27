@@ -167,13 +167,15 @@ public class PiiSanitizer {
             return sanitizeText(masked);
         }
         if (value instanceof Number || value instanceof Character) {
-            String masked = String.valueOf(value);
+            String raw = String.valueOf(value);
+            String masked = raw;
             if (rules != null) {
                 for (MaskRule rule : rules) {
                     masked = rule.apply(masked);
                 }
             }
-            return sanitizeText(masked);
+            String sanitized = sanitizeText(masked);
+            return sanitized.equals(raw) ? value : sanitized;
         }
         if (value instanceof JsonNode node && node.isTextual() && rules != null) {
             String masked = node.asText();
