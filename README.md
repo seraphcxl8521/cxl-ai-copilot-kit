@@ -20,5 +20,5 @@
 make install-local
 ```
 
-- Java 宿主项目直接引入 `com.cxl.ai:*:0.1.0-SNAPSHOT`（读取本机 `~/.m2`）
+- Java 宿主项目直接引入 `com.cxl.ai:*:0.1.0-SNAPSHOT`（读取本机 `~/.m2`；Java 包名为 `com.cxl.ai.copilot.*`）
 - 前端宿主项目通过 `pnpm` 本地 `file:` / `link:` 引用 `packages/*`
