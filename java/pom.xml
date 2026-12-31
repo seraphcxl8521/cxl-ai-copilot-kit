@@ -10,8 +10,16 @@
     <packaging>pom</packaging>
     <name>cxl-ai-copilot-kit-parent</name>
 
+    <licenses>
+        <license>
+            <name>MIT License</name>
+            <url>https://opensource.org/licenses/MIT</url>
+        </license>
+    </licenses>
+
     <modules>
         <module>ai-runtime-core</module>
+        <module>ai-runtime-autoconfigure</module>
         <module>ai-runtime-satoken</module>
         <module>ai-assistant-spring-boot-starter</module>
         <module>agent-mcp-spring-boot-starter</module>
@@ -22,7 +30,7 @@
         <java.version>21</java.version>
         <maven.compiler.release>21</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <spring-boot.version>3.4.13</spring-boot.version>
+        <spring-boot.version>3.5.16</spring-boot.version>
         <mcp-sdk.version>2.2.1</mcp-sdk.version>
         <sa-token.version>1.44.0</sa-token.version>
         <redisson.version>3.45.0</redisson.version>
@@ -40,6 +48,11 @@
             <dependency>
                 <groupId>com.cxl.ai</groupId>
                 <artifactId>ai-runtime-core</artifactId>
+                <version>${project.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.cxl.ai</groupId>
+                <artifactId>ai-runtime-autoconfigure</artifactId>
                 <version>${project.version}</version>
             </dependency>
             <dependency>
@@ -101,6 +114,7 @@
                     <configuration>
                         <release>${java.version}</release>
                         <parameters>true</parameters>
+                        <proc>full</proc>
                     </configuration>
                 </plugin>
                 <plugin>
@@ -108,7 +122,48 @@
                     <artifactId>maven-surefire-plugin</artifactId>
                     <version>3.5.2</version>
                 </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-source-plugin</artifactId>
+                    <version>3.3.1</version>
+                </plugin>
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-javadoc-plugin</artifactId>
+                    <version>3.11.2</version>
+                    <configuration>
+                        <doclint>none</doclint>
+                        <quiet>true</quiet>
+                    </configuration>
+                </plugin>
             </plugins>
         </pluginManagement>
+
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-source-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>attach-sources</id>
+                        <goals>
+                            <goal>jar-no-fork</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-javadoc-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>attach-javadocs</id>
+                        <goals>
+                            <goal>jar</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+        </plugins>
     </build>
 </project>

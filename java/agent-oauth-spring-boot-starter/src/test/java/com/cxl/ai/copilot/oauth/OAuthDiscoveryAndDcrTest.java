@@ -177,6 +177,34 @@ class OAuthDiscoveryAndDcrTest {
                 "Disabled", List.of("http://localhost:3000/cb"), null, null, null, null)));
     }
 
+    @Test
+    void dcrIgnoresForwardedHeaderUnlessExplicitlyTrusted() {
+        AgentOAuthProperties properties = props();
+        properties.setDcrRateLimitPerMinute(1);
+        properties.setDcrRateLimitWindowSeconds(60);
+        InMemoryOAuthClientStore store = new InMemoryOAuthClientStore();
+        OAuthDcrService service = new OAuthDcrService(properties, store, new DefaultIdGenerator());
+        OAuthDcrController controller = new OAuthDcrController(service, properties, new InMemoryRateLimiter());
+        Map<String, Object> body = Map.of("client_name", "Forwarded",
+                "redirect_uris", List.of("http://127.0.0.1:43211/callback"));
+
+        MockHttpServletRequest first = requestFrom("10.0.0.1");
+        first.addHeader("X-Forwarded-For", "203.0.113.99");
+        assertEquals(HttpStatus.CREATED, controller.register(body, first).getStatusCode());
+        MockHttpServletRequest second = requestFrom("10.0.0.2");
+        second.addHeader("X-Forwarded-For", "203.0.113.99");
+        assertEquals(HttpStatus.CREATED, controller.register(body, second).getStatusCode());
+
+        properties.setTrustForwardedHeaders(true);
+        OAuthDcrController trusting = new OAuthDcrController(service, properties, new InMemoryRateLimiter());
+        MockHttpServletRequest third = requestFrom("10.0.0.3");
+        third.addHeader("X-Forwarded-For", "198.51.100.7");
+        assertEquals(HttpStatus.CREATED, trusting.register(body, third).getStatusCode());
+        MockHttpServletRequest fourth = requestFrom("10.0.0.4");
+        fourth.addHeader("X-Forwarded-For", "198.51.100.7");
+        assertEquals(HttpStatus.TOO_MANY_REQUESTS, trusting.register(body, fourth).getStatusCode());
+    }
+
     private MockHttpServletRequest requestFrom(String ip) {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setRemoteAddr(ip);

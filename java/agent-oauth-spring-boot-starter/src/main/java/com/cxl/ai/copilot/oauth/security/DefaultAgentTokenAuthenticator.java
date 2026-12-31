@@ -37,6 +37,11 @@ public class DefaultAgentTokenAuthenticator implements AgentTokenAuthenticator {
             if (!AgentJwtTokenCodec.ACTOR_AGENT.equals(claims.act())) {
                 return Optional.empty();
             }
+            String expectedAudience = properties.getJwtExpectedAudience();
+            if (expectedAudience != null && !expectedAudience.isBlank()
+                    && !expectedAudience.equals(claims.audience())) {
+                return Optional.empty();
+            }
             String requiredScope = properties.effectiveRequiredScope();
             if (!claims.scopes().contains(requiredScope)) {
                 return Optional.empty();

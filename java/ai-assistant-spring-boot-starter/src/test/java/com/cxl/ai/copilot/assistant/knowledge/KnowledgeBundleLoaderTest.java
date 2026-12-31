@@ -33,9 +33,23 @@ class KnowledgeBundleLoaderTest {
         assertEquals(1, bundle.guards().size());
         assertEquals(List.of(), loader.verifyAgainstManifest());
 
+        properties.setFailOnChecksumMismatch(false);
         KnowledgeTestFixtures.overwriteManifestSha(tempDir, "deadbeef");
         loader.reload();
         assertEquals(List.of("knowledge-bundle.json.gz"), loader.verifyAgainstManifest());
+    }
+
+    @Test
+    void failsFastWhenManifestShaMismatchesByDefault(@TempDir Path tempDir) throws Exception {
+        KnowledgeTestFixtures.writeBundle(tempDir, objectMapper);
+        AiAssistantProperties properties = new AiAssistantProperties();
+        properties.setKnowledgeDir(tempDir.toString());
+        KnowledgeBundleLoader loader = new KnowledgeBundleLoader(objectMapper, properties);
+        assertEquals(3, loader.bundle().chunks().size());
+
+        KnowledgeTestFixtures.overwriteManifestSha(tempDir, "deadbeef");
+        assertThrows(IllegalStateException.class, loader::reload);
+        assertEquals(3, loader.bundle().chunks().size());
     }
 
     @Test

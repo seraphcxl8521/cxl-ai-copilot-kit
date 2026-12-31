@@ -1,6 +1,7 @@
 package com.cxl.ai.copilot.assistant.store;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -12,9 +13,15 @@ import java.util.Optional;
 public class JdbcAssistantSessionStore implements AssistantSessionStore {
 
     private final JdbcClient jdbcClient;
+    private final TransactionTemplate transactionTemplate;
 
     public JdbcAssistantSessionStore(JdbcClient jdbcClient) {
+        this(jdbcClient, null);
+    }
+
+    public JdbcAssistantSessionStore(JdbcClient jdbcClient, TransactionTemplate transactionTemplate) {
         this.jdbcClient = jdbcClient;
+        this.transactionTemplate = transactionTemplate;
     }
 
     @Override
@@ -65,26 +72,30 @@ public class JdbcAssistantSessionStore implements AssistantSessionStore {
 
     @Override
     public int purgeExpired(LocalDateTime before) {
-        List<ExpiredSession> expired = jdbcClient.sql("""
-                SELECT id, tenant_id FROM ai_assistant_session
-                WHERE COALESCE(updated_at, created_at) < ?
-                """)
-                .params(timestamp(before))
-                .query((rs, rowNum) -> new ExpiredSession(rs.getLong("id"), rs.getString("tenant_id")))
-                .list();
-        int removed = 0;
-        for (ExpiredSession session : expired) {
-            jdbcClient.sql("DELETE FROM ai_assistant_message WHERE tenant_id = ? AND session_id = ?")
-                    .params(session.tenantId(), session.id())
-                    .update();
-            removed += jdbcClient.sql("DELETE FROM ai_assistant_session WHERE tenant_id = ? AND id = ?")
-                    .params(session.tenantId(), session.id())
-                    .update();
+        Timestamp cutoff = timestamp(before);
+        if (transactionTemplate != null) {
+            Integer result = transactionTemplate.execute(status -> purgeExpiredInternal(cutoff));
+            return result == null ? 0 : result;
         }
-        return removed;
+        return purgeExpiredInternal(cutoff);
     }
 
-    private record ExpiredSession(long id, String tenantId) {
+    private int purgeExpiredInternal(Timestamp cutoff) {
+        jdbcClient.sql("""
+                DELETE FROM ai_assistant_message
+                WHERE EXISTS (SELECT 1 FROM ai_assistant_session s
+                    WHERE s.tenant_id = ai_assistant_message.tenant_id
+                      AND s.id = ai_assistant_message.session_id
+                      AND COALESCE(s.updated_at, s.created_at) < ?)
+                """)
+                .params(cutoff)
+                .update();
+        return jdbcClient.sql("""
+                DELETE FROM ai_assistant_session
+                WHERE COALESCE(updated_at, created_at) < ?
+                """)
+                .params(cutoff)
+                .update();
     }
 
     private AssistantSession mapRow(ResultSet rs, int rowNum) throws SQLException {

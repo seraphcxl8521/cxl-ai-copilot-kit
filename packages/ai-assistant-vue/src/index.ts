@@ -9,6 +9,7 @@ import {
   type AgentGrantView,
   type AssistantChatRequest,
   type AssistantClient,
+  type AssistantClientOptions,
   type AssistantFeedbackPayload,
   type AssistantMessage,
   type AssistantQuestion,
@@ -31,6 +32,7 @@ export {
   validateQuestion,
   type AssistantChatRequest,
   type AssistantClient,
+  type AssistantClientOptions,
   type AssistantFeedbackPayload,
   type AssistantMessage,
   type AssistantQuestion,
@@ -51,13 +53,13 @@ export interface AssistantBubble {
   content: string
   references: AssistantReference[]
   routes: AssistantRoute[]
-  fallbackMode?: string
-  model?: string
-  feedback?: 'UP' | 'DOWN' | null
-  feedbackReason?: string | null
-  streaming?: boolean
-  error?: string
-  retryQuestion?: string
+  fallbackMode?: string | undefined
+  model?: string | undefined
+  feedback?: 'UP' | 'DOWN' | null | undefined
+  feedbackReason?: string | null | undefined
+  streaming?: boolean | undefined
+  error?: string | undefined
+  retryQuestion?: string | undefined
 }
 
 export interface UseAssistantOptions {
@@ -74,14 +76,14 @@ export interface UseAssistantOptions {
 }
 
 export function useAssistant(options: UseAssistantOptions = {}) {
-  const client = options.client ?? createAssistantClient({
-    baseUrl: options.baseUrl,
-    basePath: options.basePath,
-    audience: options.audience,
-    getHeaders: options.getHeaders,
-    transport: options.transport,
-    fetchImpl: options.fetchImpl,
-  })
+  const clientOptions: AssistantClientOptions = {}
+  if (options.baseUrl !== undefined) clientOptions.baseUrl = options.baseUrl
+  if (options.basePath !== undefined) clientOptions.basePath = options.basePath
+  if (options.audience !== undefined) clientOptions.audience = options.audience
+  if (options.getHeaders !== undefined) clientOptions.getHeaders = options.getHeaders
+  if (options.transport !== undefined) clientOptions.transport = options.transport
+  if (options.fetchImpl !== undefined) clientOptions.fetchImpl = options.fetchImpl
+  const client = options.client ?? createAssistantClient(clientOptions)
   const now = options.now ?? (() => Date.now())
   const getCurrentPath = options.getCurrentPath ?? (() => '')
 
@@ -292,18 +294,16 @@ export function useAssistant(options: UseAssistantOptions = {}) {
           bubble.error = message || '帮助助手暂时无法回答'
           bubble.streaming = false
         }
+        error.value = message || '帮助助手暂时无法回答'
       },
     }
     try {
-      await client.streamChat(
-        {
-          sessionId: activeSessionId.value || undefined,
-          question: target,
-          currentPath: currentPathValue,
-        },
-        handlers,
-        signal,
-      )
+      const chatPayload: AssistantChatRequest = {
+        question: target,
+        currentPath: currentPathValue,
+      }
+      if (activeSessionId.value) chatPayload.sessionId = activeSessionId.value
+      await client.streamChat(chatPayload, handlers, signal)
     } catch (err) {
       const bubble = findBubble(assistantId)
       if (bubble) {
@@ -353,6 +353,10 @@ export function useAssistant(options: UseAssistantOptions = {}) {
     feedback: 'UP' | 'DOWN',
     reason?: string,
   ) {
+    const target = findBubble(messageId)
+    if (target?.streaming) {
+      return null
+    }
     try {
       const result = await client.submitFeedback(messageId, { feedback, reason })
       const bubble = findBubble(messageId)

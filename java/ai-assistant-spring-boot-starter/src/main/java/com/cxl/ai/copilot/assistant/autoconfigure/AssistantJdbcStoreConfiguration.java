@@ -9,7 +9,9 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnClass(name = "org.springframework.jdbc.core.simple.JdbcClient")
@@ -23,7 +25,8 @@ public class AssistantJdbcStoreConfiguration {
 
     @Bean
     @ConditionalOnMissingBean
-    public AssistantSessionStore assistantSessionStore(JdbcClient jdbcClient) {
-        return new JdbcAssistantSessionStore(jdbcClient);
+    public AssistantSessionStore assistantSessionStore(JdbcClient jdbcClient,
+                                                       ObjectProvider<TransactionTemplate> transactionTemplate) {
+        return new JdbcAssistantSessionStore(jdbcClient, transactionTemplate.getIfAvailable());
     }
 }

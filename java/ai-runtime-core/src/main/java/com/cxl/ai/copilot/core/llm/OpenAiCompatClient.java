@@ -29,7 +29,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 /**
- * 纯 JDK 21 HttpClient + Jackson 的 OpenAI 兼容客户端：支持流式 SSE、tool_calls 增量拼装、首字与总超时、非流式调用。
+ * 纯 JDK HttpClient + Jackson 的 OpenAI 兼容客户端：支持流式 SSE、tool_calls 增量拼装、首字与总超时、非流式调用。
  */
 public class OpenAiCompatClient {
 
@@ -108,9 +108,10 @@ public class OpenAiCompatClient {
                 throw new LlmException("LLM HTTP " + response.statusCode() + ": "
                         + errorBody.substring(0, Math.min(300, errorBody.length())));
             }
+            InputStream responseBody = response.body();
             CompletableFuture<Void> reading = CompletableFuture.runAsync(() -> {
                 try (BufferedReader reader = new BufferedReader(
-                        new InputStreamReader(response.body(), StandardCharsets.UTF_8))) {
+                        new InputStreamReader(responseBody, StandardCharsets.UTF_8))) {
                     String line;
                     while ((line = reader.readLine()) != null) {
                         if (System.nanoTime() > deadlineNanos) {
@@ -175,10 +176,12 @@ public class OpenAiCompatClient {
             }, executor);
             while (!reading.isDone()) {
                 if (System.nanoTime() > deadlineNanos) {
+                    closeQuietly(responseBody);
                     reading.cancel(true);
                     throw new LlmException("LLM total timeout exceeded");
                 }
                 if (!sawDelta.get() && System.nanoTime() > firstTokenDeadline) {
+                    closeQuietly(responseBody);
                     reading.cancel(true);
                     throw new LlmException("LLM first token timeout exceeded");
                 }
@@ -190,7 +193,11 @@ public class OpenAiCompatClient {
             }
             reading.get();
             List<ToolCall> calls = new ArrayList<>();
-            for (Integer index : toolCallIds.keySet()) {
+            java.util.Set<Integer> callIndices = new java.util.TreeSet<>();
+            callIndices.addAll(toolCallIds.keySet());
+            callIndices.addAll(toolCallNames.keySet());
+            callIndices.addAll(toolCallArgs.keySet());
+            for (Integer index : callIndices) {
                 String id = toolCallIds.get(index).toString();
                 String name = toolCallNames.getOrDefault(index, new StringBuilder()).toString();
                 String args = toolCallArgs.getOrDefault(index, new StringBuilder()).toString();
@@ -269,7 +276,7 @@ public class OpenAiCompatClient {
         root.put("model", config.effectiveModel());
         root.put("stream", stream);
         root.put("max_tokens", Math.max(1, config.getMaxTokens()));
-        root.put("temperature", 0.2);
+        root.put("temperature", config.getTemperature());
         ArrayNode messageArray = root.putArray("messages");
         for (ObjectNode message : messages) {
             messageArray.add(message);
@@ -291,9 +298,16 @@ public class OpenAiCompatClient {
     private HttpRequest buildRequest(ObjectNode body) {
         String baseUrl = config.effectiveBaseUrl();
         String normalizedBase = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
-        String endpoint = normalizedBase.endsWith("/v1")
-                ? normalizedBase + "/chat/completions"
-                : normalizedBase + "/v1/chat/completions";
+        String customPath = config.getChatCompletionsPath();
+        String endpoint;
+        if (customPath != null && !customPath.isBlank()) {
+            String path = customPath.trim();
+            endpoint = normalizedBase + (path.startsWith("/") ? path : "/" + path);
+        } else {
+            endpoint = normalizedBase.endsWith("/v1")
+                    ? normalizedBase + "/chat/completions"
+                    : normalizedBase + "/v1/chat/completions";
+        }
         try {
             return HttpRequest.newBuilder()
                     .uri(URI.create(endpoint))
@@ -311,9 +325,17 @@ public class OpenAiCompatClient {
 
     private String readAll(InputStream stream) {
         try (stream) {
-            return new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+            return new String(stream.readNBytes(4096), StandardCharsets.UTF_8);
         } catch (IOException ex) {
             return "";
+        }
+    }
+
+    private static void closeQuietly(InputStream stream) {
+        try {
+            stream.close();
+        } catch (IOException ignored) {
+            // best effort to unblock a stalled reader
         }
     }
 

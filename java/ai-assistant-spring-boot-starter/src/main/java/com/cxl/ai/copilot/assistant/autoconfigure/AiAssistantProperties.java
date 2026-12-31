@@ -15,12 +15,17 @@ public class AiAssistantProperties {
     private int retentionDays = 90;
     private String cleanupCron = "0 30 3 * * *";
     private long knowledgeReloadIntervalMs = 30_000L;
+    private boolean failFast = true;
+    private boolean verifyChecksum = true;
+    private boolean failOnChecksumMismatch = true;
     private String baseUrl = "";
     private String apiKey = "";
     private String model = "gpt-4o-mini";
     private int maxTokens = 1500;
     private int timeoutSeconds = 60;
     private int firstTokenTimeoutSeconds = 15;
+    private double temperature = 0.2;
+    private String chatCompletionsPath = "";
     private RateLimit rateLimit = new RateLimit();
     private Prompt prompt = new Prompt();
     private List<String> assistantTools = new ArrayList<>();
@@ -32,8 +37,11 @@ public class AiAssistantProperties {
     }
 
     public OpenAiCompatConfig toOpenAiConfig() {
-        return new OpenAiCompatConfig(
+        OpenAiCompatConfig config = new OpenAiCompatConfig(
                 baseUrl, apiKey, model, maxTokens, timeoutSeconds, firstTokenTimeoutSeconds);
+        config.setTemperature(temperature);
+        config.setChatCompletionsPath(chatCompletionsPath);
+        return config;
     }
 
     public static class RateLimit {
@@ -94,6 +102,16 @@ public class AiAssistantProperties {
     public void setKnowledgeReloadIntervalMs(long knowledgeReloadIntervalMs) {
         this.knowledgeReloadIntervalMs = knowledgeReloadIntervalMs;
     }
+    public boolean isFailFast() { return failFast; }
+    public void setFailFast(boolean failFast) { this.failFast = failFast; }
+    public boolean isVerifyChecksum() { return verifyChecksum; }
+    public void setVerifyChecksum(boolean verifyChecksum) { this.verifyChecksum = verifyChecksum; }
+    public boolean isFailOnChecksumMismatch() { return failOnChecksumMismatch; }
+    public void setFailOnChecksumMismatch(boolean failOnChecksumMismatch) { this.failOnChecksumMismatch = failOnChecksumMismatch; }
+    public double getTemperature() { return temperature; }
+    public void setTemperature(double temperature) { this.temperature = temperature; }
+    public String getChatCompletionsPath() { return chatCompletionsPath; }
+    public void setChatCompletionsPath(String chatCompletionsPath) { this.chatCompletionsPath = chatCompletionsPath; }
     public String getBaseUrl() { return baseUrl; }
     public void setBaseUrl(String baseUrl) { this.baseUrl = baseUrl; }
     public String getApiKey() { return apiKey; }

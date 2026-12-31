@@ -62,10 +62,10 @@ export interface AssistantSessionDetail {
 }
 
 export interface AssistantChatRequest {
-  sessionId?: string
+  sessionId?: string | undefined
   question: string
-  currentPath?: string
-  audience?: string
+  currentPath?: string | undefined
+  audience?: string | undefined
 }
 
 export interface AssistantStreamDone {
@@ -75,7 +75,7 @@ export interface AssistantStreamDone {
   model: string
   latencyMs: number
   mode: 'online' | 'offline'
-  content?: string
+  content?: string | undefined
 }
 
 export interface AssistantStreamHandlers {
@@ -89,14 +89,15 @@ export interface AssistantStreamHandlers {
 
 export interface AssistantFeedbackPayload {
   feedback: 'UP' | 'DOWN'
-  reason?: string
+  reason?: string | undefined
 }
 
 export interface AssistantStreamRequest {
   url: string
   headers: Record<string, string>
   body: string
-  signal?: AbortSignal
+  signal?: AbortSignal | undefined
+  credentials?: RequestCredentials | undefined
   onChunk: (chunk: string) => void
 }
 
@@ -115,10 +116,10 @@ export interface StreamTransport {
 
 export class AssistantApiError extends Error {
   readonly status: number
-  readonly retryAfter?: number
-  readonly code?: string
+  readonly retryAfter?: number | undefined
+  readonly code?: string | undefined
 
-  constructor(status: number, message: string, options: { retryAfter?: number; code?: string } = {}) {
+  constructor(status: number, message: string, options: { retryAfter?: number | undefined; code?: string | undefined } = {}) {
     super(message)
     this.name = 'AssistantApiError'
     this.status = status
@@ -148,7 +149,7 @@ export function splitAssistantContent(content: string): AssistantContentSegment[
     if (match.index > lastIndex) {
       segments.push({ type: 'text', text: source.slice(lastIndex, match.index) })
     }
-    segments.push({ type: 'link', text: match[1], path: match[2] })
+    segments.push({ type: 'link', text: match[1] ?? '', path: match[2] ?? '' })
     lastIndex = match.index + match[0].length
   }
   if (lastIndex < source.length) {
@@ -157,15 +158,20 @@ export function splitAssistantContent(content: string): AssistantContentSegment[
   return segments
 }
 
+function sseFieldValue(raw: string): string {
+  return raw.startsWith(' ') ? raw.slice(1) : raw
+}
+
 export function parseSseBlock(block: string): { event: string; data: unknown } | null {
   let event = 'message'
   const dataLines: string[] = []
   for (const rawLine of block.split('\n')) {
-    const line = rawLine.trimEnd()
+    const line = rawLine.endsWith('\r') ? rawLine.slice(0, -1) : rawLine
+    if (line.startsWith(':')) continue
     if (line.startsWith('event:')) {
-      event = line.slice(6).trim()
+      event = sseFieldValue(line.slice(6))
     } else if (line.startsWith('data:')) {
-      dataLines.push(line.slice(5).trimStart())
+      dataLines.push(sseFieldValue(line.slice(5)))
     }
   }
   if (dataLines.length === 0) return null
@@ -179,10 +185,15 @@ export function parseSseBlock(block: string): { event: string; data: unknown } |
 
 export function createSseParser(onEvent: (event: string, data: unknown) => void) {
   let buffer = ''
+  function normalize(): void {
+    const trailingCarriageReturn = buffer.endsWith('\r')
+    const working = trailingCarriageReturn ? buffer.slice(0, -1) : buffer
+    buffer = working.replace(/\r\n?/g, '\n') + (trailingCarriageReturn ? '\r' : '')
+  }
   return {
     push(chunk: string) {
       buffer += chunk
-      buffer = buffer.replace(/\r\n?/g, '\n')
+      normalize()
       let separator = buffer.indexOf('\n\n')
       while (separator >= 0) {
         const block = buffer.slice(0, separator)
@@ -193,6 +204,8 @@ export function createSseParser(onEvent: (event: string, data: unknown) => void)
       }
     },
     flush() {
+      normalize()
+      buffer = buffer.replace(/\r/g, '\n')
       if (!buffer.trim()) return
       const parsed = parseSseBlock(buffer)
       buffer = ''
@@ -208,12 +221,14 @@ export function createFetchStreamTransport(fetchImpl?: typeof fetch): StreamTran
       if (!fetcher) {
         throw new AssistantApiError(500, '当前环境不支持流式请求')
       }
-      const response = await fetcher(request.url, {
+      const init: RequestInit = {
         method: 'POST',
         headers: request.headers,
         body: request.body,
-        signal: request.signal,
-      })
+      }
+      if (request.signal !== undefined) init.signal = request.signal
+      if (request.credentials !== undefined) init.credentials = request.credentials
+      const response = await fetcher(request.url, init)
       const retryAfter = response.headers.get('Retry-After')
       if (!response.ok) {
         const bodyText = await response.text().catch(() => '')
@@ -246,6 +261,8 @@ export interface AssistantClientOptions {
   getHeaders?: () => Record<string, string>
   transport?: StreamTransport
   fetchImpl?: typeof fetch
+  credentials?: RequestCredentials | undefined
+  requestInit?: RequestInit | undefined
 }
 
 export interface AssistantClient {
@@ -294,15 +311,19 @@ function createAbortError(): Error {
   return error
 }
 
-function extractErrorMessage(status: number, body: unknown): string {
+function extractErrorDetails(status: number, body: unknown): { message: string; code?: string | undefined } {
   if (body && typeof body === 'object') {
     const record = body as Record<string, unknown>
     const candidate = record.message ?? record.error_description ?? record.error
+    const rawCode = record.code ?? record.error
+    const code = typeof rawCode === 'number' ? String(rawCode)
+      : (typeof rawCode === 'string' && rawCode.trim() ? rawCode : undefined)
     if (typeof candidate === 'string' && candidate.trim()) {
-      return candidate
+      return { message: candidate, code }
     }
+    return { message: `HTTP ${status}`, code }
   }
-  return `HTTP ${status}`
+  return { message: `HTTP ${status}` }
 }
 
 function unwrap<T>(body: unknown): T {
@@ -331,6 +352,7 @@ export function createAssistantClient(options: AssistantClientOptions = {}): Ass
   const getHeaders = options.getHeaders ?? (() => ({}))
   const transport = options.transport ?? createFetchStreamTransport(options.fetchImpl)
   const fetcher = options.fetchImpl ?? globalThis.fetch
+  const credentials = options.credentials
 
   const resourceUrl = (suffix: string) => joinUrl(baseUrl, `${basePath}${suffix}`)
 
@@ -346,10 +368,18 @@ export function createAssistantClient(options: AssistantClientOptions = {}): Ass
     if (init.body && !headers['Content-Type']) {
       headers['Content-Type'] = 'application/json'
     }
-    const response = await fetcher(resourceUrl(suffix), { ...init, headers })
+    const requestInit: RequestInit = {
+      ...options.requestInit,
+      ...init,
+      headers,
+    }
+    const requestCredentials = credentials ?? init.credentials
+    if (requestCredentials !== undefined) requestInit.credentials = requestCredentials
+    const response = await fetcher(resourceUrl(suffix), requestInit)
     const body = await parseResponseBody(response)
     if (!response.ok) {
-      throw new AssistantApiError(response.status, extractErrorMessage(response.status, body))
+      const details = extractErrorDetails(response.status, body)
+      throw new AssistantApiError(response.status, details.message, { code: details.code })
     }
     return unwrap<T>(body)
   }
@@ -411,13 +441,15 @@ export function createAssistantClient(options: AssistantClientOptions = {}): Ass
           handlers.onError?.((data as { message?: string }).message ?? '帮助助手暂时无法回答')
         }
       })
-      const response = await transport.stream({
+      const streamRequest: AssistantStreamRequest = {
         url: resourceUrl('/chat/stream'),
         headers,
         body: JSON.stringify(requestBody),
-        signal,
         onChunk: (chunk) => parser.push(chunk),
-      })
+      }
+      if (signal !== undefined) streamRequest.signal = signal
+      if (credentials !== undefined) streamRequest.credentials = credentials
+      const response = await transport.stream(streamRequest)
       if (response.status === 429) {
         const retryAfter = parseRetryAfterSeconds(response.retryAfter)
         const message = retryAfter
@@ -434,7 +466,8 @@ export function createAssistantClient(options: AssistantClientOptions = {}): Ass
             body = response.bodyText
           }
         }
-        throw new AssistantApiError(response.status, extractErrorMessage(response.status, body))
+        const details = extractErrorDetails(response.status, body)
+        throw new AssistantApiError(response.status, details.message, { code: details.code })
       }
       if (signal?.aborted) {
         throw createAbortError()
@@ -507,6 +540,8 @@ export interface AgentOAuthClientOptions {
   baseUrl?: string
   getHeaders?: () => Record<string, string>
   fetchImpl?: typeof fetch
+  credentials?: RequestCredentials | undefined
+  requestInit?: RequestInit | undefined
 }
 
 export interface AgentOAuthClient {
@@ -533,10 +568,18 @@ export function createAgentOAuthClient(options: AgentOAuthClientOptions = {}): A
     if (init.body && !headers['Content-Type']) {
       headers['Content-Type'] = 'application/json'
     }
-    const response = await fetcher(joinUrl(baseUrl, path), { ...init, headers })
+    const requestInit: RequestInit = {
+      ...options.requestInit,
+      ...init,
+      headers,
+    }
+    const requestCredentials = options.credentials ?? init.credentials
+    if (requestCredentials !== undefined) requestInit.credentials = requestCredentials
+    const response = await fetcher(joinUrl(baseUrl, path), requestInit)
     const body = await parseResponseBody(response)
     if (!response.ok) {
-      throw new AssistantApiError(response.status, extractErrorMessage(response.status, body))
+      const details = extractErrorDetails(response.status, body)
+      throw new AssistantApiError(response.status, details.message, { code: details.code })
     }
     return unwrap<T>(body)
   }

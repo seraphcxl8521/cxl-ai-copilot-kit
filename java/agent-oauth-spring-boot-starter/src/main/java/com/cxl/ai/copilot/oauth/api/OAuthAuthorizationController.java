@@ -8,6 +8,7 @@ import com.cxl.ai.copilot.core.principal.PrincipalResolver;
 import com.cxl.ai.copilot.core.web.ApiResponse;
 import com.cxl.ai.copilot.oauth.autoconfigure.AgentOAuthProperties;
 import com.cxl.ai.copilot.oauth.model.OAuthModels;
+import com.cxl.ai.copilot.oauth.security.OriginGuard;
 import com.cxl.ai.copilot.oauth.service.OAuthAuthorizationService;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpHeaders;
@@ -84,7 +85,9 @@ public class OAuthAuthorizationController {
 
     @PostMapping("/oauth/authorize/decision")
     public ApiResponse<OAuthModels.AuthorizeDecisionResponse> decide(
-            @RequestBody OAuthModels.AuthorizeDecisionRequest request) {
+            @RequestBody OAuthModels.AuthorizeDecisionRequest request,
+            HttpServletRequest httpRequest) {
+        OriginGuard.verifySameOrigin(properties, httpRequest);
         return ApiResponse.ok(authorizationService.decide(requirePrincipal(), request));
     }
 

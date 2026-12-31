@@ -46,7 +46,7 @@ import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-public class AssistantChatService {
+public class AssistantChatService implements AutoCloseable {
 
     private static final Logger log = LoggerFactory.getLogger(AssistantChatService.class);
     private static final DateTimeFormatter TIME_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
@@ -68,11 +68,7 @@ public class AssistantChatService {
     private final AiToolRegistry toolRegistry;
     private final IdGenerator idGenerator;
     private final ObjectMapper objectMapper;
-    private final ExecutorService executor = Executors.newCachedThreadPool(runnable -> {
-        Thread thread = new Thread(runnable, "assistant-chat-worker");
-        thread.setDaemon(true);
-        return thread;
-    });
+    private final ExecutorService executor;
 
     public AssistantChatService(AiAssistantProperties properties,
                                 AssistantSessionStore sessionStore,
@@ -86,6 +82,25 @@ public class AssistantChatService {
                                 AiToolRegistry toolRegistry,
                                 IdGenerator idGenerator,
                                 ObjectMapper objectMapper) {
+        this(properties, sessionStore, messageStore, searchService, promptProvider, suggestionProvider,
+                llmClient, rateLimiter, piiSanitizer, toolRegistry, idGenerator, objectMapper,
+                Executors.newVirtualThreadPerTaskExecutor());
+    }
+
+    public AssistantChatService(AiAssistantProperties properties,
+                                AssistantSessionStore sessionStore,
+                                AssistantMessageStore messageStore,
+                                KnowledgeSearchService searchService,
+                                PromptTemplateProvider promptProvider,
+                                SuggestionProvider suggestionProvider,
+                                OpenAiCompatClient llmClient,
+                                AiRateLimiter rateLimiter,
+                                PiiSanitizer piiSanitizer,
+                                AiToolRegistry toolRegistry,
+                                IdGenerator idGenerator,
+                                ObjectMapper objectMapper,
+                                ExecutorService executor) {
+        this.executor = executor;
         this.properties = properties;
         this.sessionStore = sessionStore;
         this.messageStore = messageStore;
@@ -299,7 +314,9 @@ public class AssistantChatService {
     }
 
     public SseEmitter streamChat(PrincipalContext principal, AssistantModels.ChatRequest request) {
-        SseEmitter emitter = new SseEmitter(65_000L);
+        long timeoutMs = Math.max(65_000L,
+                ((long) Math.max(1, properties.getTimeoutSeconds()) * (MAX_TOOL_ROUNDS + 1) + 10L) * 1000L);
+        SseEmitter emitter = new SseEmitter(timeoutMs);
         executor.submit(() -> {
             try {
                 streamTo(principal, request, (name, data) ->
@@ -437,7 +454,7 @@ public class AssistantChatService {
                     delta -> {
                         emitted.append(delta);
                         pendingLink.append(delta);
-                        String safe = drainSafeLinkPrefix(pendingLink);
+                        String safe = sanitizeLlmOutput(drainSafeLinkPrefix(pendingLink), false);
                         if (safe.isEmpty()) {
                             return;
                         }
@@ -990,7 +1007,11 @@ public class AssistantChatService {
     }
 
     private String sanitizeLlmOutput(String content) {
-        String output = content == null ? "" : content.trim();
+        return sanitizeLlmOutput(content, true);
+    }
+
+    private String sanitizeLlmOutput(String content, boolean trim) {
+        String output = content == null ? "" : content;
         output = output.replaceAll(
                 "(?i)\\b(?:select\\b[^;\\n]*?\\bfrom|insert\\b[^;\\n]*?\\binto|"
                         + "update\\b[^;\\n]*?\\bset|delete\\b[^;\\n]*?\\bfrom|"
@@ -998,7 +1019,7 @@ public class AssistantChatService {
                         + "\\b[^;\\n]*(?:;|$)", "");
         output = output.replaceAll("(?i)\\b[a-z]{2,5}_[a-z0-9_]{2,}\\b", "");
         output = output.replaceAll("(?i)/api/[a-z0-9_\\-/{}]+", "");
-        return output.trim();
+        return trim ? output.trim() : output;
     }
 
     private String excerpt(String content, int maxLength) {
@@ -1017,10 +1038,20 @@ public class AssistantChatService {
     }
 
     private String truncate(String value, int maxLength) {
-        if (value == null) {
-            return null;
+        if (value == null || value.length() <= maxLength) {
+            return value;
         }
-        return value.length() <= maxLength ? value : value.substring(0, maxLength);
+        int codePoints = value.codePointCount(0, value.length());
+        if (codePoints <= maxLength) {
+            return value;
+        }
+        int end = value.offsetByCodePoints(0, maxLength);
+        return value.substring(0, end);
+    }
+
+    @Override
+    public void close() {
+        executor.shutdownNow();
     }
 
     private String formatTime(LocalDateTime time) {

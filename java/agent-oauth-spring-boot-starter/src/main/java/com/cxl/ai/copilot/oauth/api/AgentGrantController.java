@@ -5,8 +5,11 @@ import com.cxl.ai.copilot.core.principal.PrincipalContext;
 import com.cxl.ai.copilot.core.principal.PrincipalResolver;
 import com.cxl.ai.copilot.core.security.AiAuditSink;
 import com.cxl.ai.copilot.core.web.ApiResponse;
+import com.cxl.ai.copilot.oauth.autoconfigure.AgentOAuthProperties;
 import com.cxl.ai.copilot.oauth.model.OAuthModels;
+import com.cxl.ai.copilot.oauth.security.OriginGuard;
 import com.cxl.ai.copilot.oauth.service.OAuthAuthorizationService;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -24,13 +27,16 @@ public class AgentGrantController {
     private final OAuthAuthorizationService authorizationService;
     private final AiAuditSink auditSink;
     private final PrincipalResolver principalResolver;
+    private final AgentOAuthProperties properties;
 
     public AgentGrantController(OAuthAuthorizationService authorizationService,
                                 AiAuditSink auditSink,
-                                PrincipalResolver principalResolver) {
+                                PrincipalResolver principalResolver,
+                                AgentOAuthProperties properties) {
         this.authorizationService = authorizationService;
         this.auditSink = auditSink;
         this.principalResolver = principalResolver;
+        this.properties = properties;
     }
 
     @GetMapping
@@ -39,7 +45,8 @@ public class AgentGrantController {
     }
 
     @PostMapping("/{grantId}/revoke")
-    public ApiResponse<OAuthModels.GrantView> revoke(@PathVariable long grantId) {
+    public ApiResponse<OAuthModels.GrantView> revoke(@PathVariable long grantId, HttpServletRequest request) {
+        OriginGuard.verifySameOrigin(properties, request);
         PrincipalContext principal = requirePrincipal();
         OAuthModels.GrantView view = authorizationService.revokeGrant(principal, grantId);
         Map<String, Object> metadata = new LinkedHashMap<>();

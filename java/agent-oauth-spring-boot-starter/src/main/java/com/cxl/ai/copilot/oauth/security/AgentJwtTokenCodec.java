@@ -36,7 +36,8 @@ public class AgentJwtTokenCodec {
             List<String> scopes,
             Map<String, List<String>> resourceScopes,
             long issuedAtEpochSeconds,
-            long expiresAtEpochSeconds
+            long expiresAtEpochSeconds,
+            String issuer
     ) {
         public AgentTokenClaims {
             scopes = scopes == null ? List.of() : List.copyOf(scopes);
@@ -56,12 +57,20 @@ public class AgentJwtTokenCodec {
     }
 
     private final byte[] secret;
+    private final String issuer;
+    private final long clockSkewSeconds;
 
     public AgentJwtTokenCodec(String secret) {
+        this(secret, null, 0L);
+    }
+
+    public AgentJwtTokenCodec(String secret, String issuer, long clockSkewSeconds) {
         if (secret == null || secret.isBlank() || secret.getBytes(StandardCharsets.UTF_8).length < 32) {
             throw new IllegalStateException("cxl.ai.oauth.jwt-secret must be at least 32 bytes");
         }
         this.secret = secret.getBytes(StandardCharsets.UTF_8);
+        this.issuer = issuer == null || issuer.isBlank() ? null : issuer.trim();
+        this.clockSkewSeconds = Math.max(0L, clockSkewSeconds);
     }
 
     public String issueAccessToken(String tenantId, String userId, String audience, String clientId,
@@ -82,6 +91,9 @@ public class AgentJwtTokenCodec {
         payload.put("gid", grantId);
         payload.put("scopes", scopes == null ? List.of() : List.copyOf(scopes));
         payload.put("resourceScopes", resourceScopes == null ? Map.of() : resourceScopes);
+        if (issuer != null) {
+            payload.put("iss", issuer);
+        }
         payload.put("iat", now);
         payload.put("exp", now + Math.max(1, ttlSeconds));
         try {
@@ -127,13 +139,17 @@ public class AgentJwtTokenCodec {
             Map<String, List<String>> resourceScopes = readMap(payload.path("resourceScopes"));
             long issuedAt = payload.path("iat").asLong();
             long expiresAt = payload.path("exp").asLong();
+            String tokenIssuer = payload.path("iss").asText("");
+            if (issuer != null && !issuer.equals(tokenIssuer)) {
+                throw AiException.unauthorized("Invalid token issuer");
+            }
             if (jti.isBlank() || tenantId.isBlank() || userId.isBlank() || !ACTOR_AGENT.equals(act)
                     || clientId.isBlank() || grantId <= 0 || expiresAt <= 0) {
                 throw AiException.unauthorized("Invalid token claims");
             }
             AgentTokenClaims claims = new AgentTokenClaims(jti, tenantId, userId, audience, act,
-                    clientId, grantId, scopes, resourceScopes, issuedAt, expiresAt);
-            if (claims.isExpired()) {
+                    clientId, grantId, scopes, resourceScopes, issuedAt, expiresAt, tokenIssuer);
+            if (expiresAt <= Instant.now().getEpochSecond() - clockSkewSeconds) {
                 throw AiException.unauthorized("Token expired");
             }
             return claims;

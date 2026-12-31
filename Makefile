@@ -1,4 +1,4 @@
-JAVA_HOME ?= $(shell if [ -x /opt/homebrew/opt/openjdk@21/bin/java ]; then echo /opt/homebrew/opt/openjdk@21; else echo "$${JAVA_HOME}"; fi)
+JAVA_HOME ?= $(shell if [ -x /opt/homebrew/opt/openjdk@25/bin/java ]; then echo /opt/homebrew/opt/openjdk@25; else echo "$${JAVA_HOME}"; fi)
 MVN ?= mvn
 PNPM ?= pnpm
 

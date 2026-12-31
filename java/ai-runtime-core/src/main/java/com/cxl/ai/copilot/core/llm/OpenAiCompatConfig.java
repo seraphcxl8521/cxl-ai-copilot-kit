@@ -7,6 +7,8 @@ public class OpenAiCompatConfig {
     private int maxTokens = 1500;
     private int timeoutSeconds = 60;
     private int firstTokenTimeoutSeconds = 15;
+    private double temperature = 0.2;
+    private String chatCompletionsPath = "";
 
     public OpenAiCompatConfig() {
     }
@@ -87,5 +89,21 @@ public class OpenAiCompatConfig {
 
     public void setFirstTokenTimeoutSeconds(int firstTokenTimeoutSeconds) {
         this.firstTokenTimeoutSeconds = firstTokenTimeoutSeconds;
+    }
+
+    public double getTemperature() {
+        return temperature;
+    }
+
+    public void setTemperature(double temperature) {
+        this.temperature = temperature;
+    }
+
+    public String getChatCompletionsPath() {
+        return chatCompletionsPath;
+    }
+
+    public void setChatCompletionsPath(String chatCompletionsPath) {
+        this.chatCompletionsPath = chatCompletionsPath;
     }
 }
