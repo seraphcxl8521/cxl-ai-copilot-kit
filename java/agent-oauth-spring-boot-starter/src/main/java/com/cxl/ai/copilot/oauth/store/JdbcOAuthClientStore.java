@@ -9,7 +9,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -56,11 +56,18 @@ public class JdbcOAuthClientStore implements OAuthClientStore {
         if (clientIds == null || clientIds.isEmpty()) {
             return List.of();
         }
-        List<OAuthClient> result = new ArrayList<>();
-        for (String clientId : clientIds) {
-            findByClientId(clientId).ifPresent(result::add);
+        List<String> ids = clientIds.stream()
+                .filter(id -> id != null && !id.isBlank())
+                .distinct()
+                .toList();
+        if (ids.isEmpty()) {
+            return List.of();
         }
-        return List.copyOf(result);
+        String placeholders = String.join(", ", Collections.nCopies(ids.size(), "?"));
+        return jdbcClient.sql("SELECT * FROM agt_oauth_client WHERE client_id IN (" + placeholders + ")")
+                .params(ids)
+                .query(this::mapRow)
+                .list();
     }
 
     private OAuthClient mapRow(ResultSet rs, int rowNum) throws SQLException {

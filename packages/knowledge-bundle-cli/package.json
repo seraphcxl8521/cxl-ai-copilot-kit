@@ -12,5 +12,16 @@
     "build": "node --check bin/cxl-kb-build.mjs && node --check src/index.mjs",
     "test": "node --check src/index.mjs && node --test test/*.test.mjs",
     "clean": "true"
+  },
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "files": [
+    "bin",
+    "src"
+  ],
+  "publishConfig": {
+    "access": "public"
   }
 }

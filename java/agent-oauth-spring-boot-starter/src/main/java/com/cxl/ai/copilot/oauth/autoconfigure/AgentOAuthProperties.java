@@ -21,6 +21,10 @@ public class AgentOAuthProperties {
     private String adminAuthority = "ADMIN";
     private String consentPath = "/oauth/consent";
     private String mcpPath = "/mcp";
+    private boolean trustForwardedHeaders = false;
+    private boolean consentOriginCheckEnabled = true;
+    private long jwtClockSkewSeconds = 30;
+    private String jwtExpectedAudience = "";
 
     public String effectiveRequiredScope() {
         if (requiredScope != null && !requiredScope.isBlank()) {
@@ -65,4 +69,14 @@ public class AgentOAuthProperties {
     public void setConsentPath(String consentPath) { this.consentPath = consentPath; }
     public String getMcpPath() { return mcpPath; }
     public void setMcpPath(String mcpPath) { this.mcpPath = mcpPath; }
+    public boolean isTrustForwardedHeaders() { return trustForwardedHeaders; }
+    public void setTrustForwardedHeaders(boolean trustForwardedHeaders) { this.trustForwardedHeaders = trustForwardedHeaders; }
+    public boolean isConsentOriginCheckEnabled() { return consentOriginCheckEnabled; }
+    public void setConsentOriginCheckEnabled(boolean consentOriginCheckEnabled) { this.consentOriginCheckEnabled = consentOriginCheckEnabled; }
+    public long getJwtClockSkewSeconds() { return jwtClockSkewSeconds; }
+    public void setJwtClockSkewSeconds(long jwtClockSkewSeconds) { this.jwtClockSkewSeconds = jwtClockSkewSeconds; }
+    public String getJwtExpectedAudience() { return jwtExpectedAudience; }
+    public void setJwtExpectedAudience(String jwtExpectedAudience) {
+        this.jwtExpectedAudience = jwtExpectedAudience == null ? "" : jwtExpectedAudience.trim();
+    }
 }

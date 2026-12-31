@@ -69,7 +69,8 @@ public class OAuthDcrController {
         if (request == null) {
             return "unknown";
         }
-        String forwarded = request.getHeader("X-Forwarded-For");
+        String forwarded = properties.isTrustForwardedHeaders()
+                ? request.getHeader("X-Forwarded-For") : null;
         if (forwarded != null && !forwarded.isBlank()) {
             String[] hops = forwarded.split(",");
             for (int i = hops.length - 1; i >= 0; i--) {

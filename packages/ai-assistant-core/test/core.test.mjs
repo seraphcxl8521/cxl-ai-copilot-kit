@@ -181,3 +181,31 @@ test('agent oauth client covers consent, decision, grants and revoke endpoints',
   await client.revokeGrant(1)
   assert.ok(calls.some((call) => call.url.endsWith('/api/agent/grants/1/revoke')))
 })
+
+test('createSseParser handles CRLF split across chunk boundaries and preserves data spaces', () => {
+  const events = []
+  const parser = createSseParser((event, data) => events.push({ event, data }))
+  parser.push('event: delta\r')
+  parser.push('\ndata: {"delta":"x"}\r\n\r\n')
+  parser.flush()
+  assert.deepEqual(events, [{ event: 'delta', data: { delta: 'x' } }])
+  assert.deepEqual(parseSseBlock('data: hello '), { event: 'message', data: 'hello ' })
+  assert.deepEqual(parseSseBlock(': comment\nevent: ping\ndata: 1'), { event: 'ping', data: 1 })
+})
+
+test('assistant client surfaces error code from response body', async () => {
+  const fetchImpl = async () => new Response(JSON.stringify({ code: 'E_RATE', message: 'too many' }), {
+    status: 400,
+    headers: { 'Content-Type': 'application/json' },
+  })
+  const client = createAssistantClient({ fetchImpl })
+  await assert.rejects(
+    () => client.listSessions(),
+    (error) => {
+      assert.ok(error instanceof AssistantApiError)
+      assert.equal(error.code, 'E_RATE')
+      assert.equal(error.message, 'too many')
+      return true
+    },
+  )
+})

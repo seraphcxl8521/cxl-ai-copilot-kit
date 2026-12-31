@@ -19,7 +19,8 @@ import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
- * 可配置递归 PII 脱敏器：默认覆盖中国大陆手机号与身份证号，支持按字段名与正则扩展规则。
+ * 可配置递归 PII 脱敏器：默认覆盖中国大陆手机号与 15/18 位身份证号，支持按字段名与正则扩展规则。
+ * 注意：POJO 与 record 会被转换为 Map 后返回；银行卡号默认不启用，可通过 {@link Builder#addBankCardRule()} 开启。
  */
 public class PiiSanitizer {
 
@@ -35,6 +36,8 @@ public class PiiSanitizer {
     private static final Pattern MOBILE = Pattern.compile("(?<!\\d)(1[3-9]\\d)\\d{4}(\\d{4})(?!\\d)");
     private static final Pattern ID_CARD = Pattern.compile(
             "(?<![0-9A-Za-z])([1-9]\\d{3})\\d{10}(\\d{3}[0-9Xx])(?![0-9A-Za-z])");
+    private static final Pattern ID_CARD_15 = Pattern.compile(
+            "(?<![0-9A-Za-z])([1-9]\\d{5})\\d{6}(\\d{3})(?![0-9A-Za-z])");
     private static final Pattern BANK_CARD = Pattern.compile("(?<!\\d)(\\d{4})\\d{8,11}(\\d{4})(?!\\d)");
 
     private static final Set<String> DEFAULT_MOBILE_KEYS = Set.of(
@@ -254,8 +257,10 @@ public class PiiSanitizer {
             this.state.objectMapper = objectMapper;
             addFieldRule(DEFAULT_MOBILE_KEYS, MOBILE, "$1****$2");
             addFieldRule(DEFAULT_ID_CARD_KEYS, ID_CARD, "$1**********$2");
+            addFieldRule(DEFAULT_ID_CARD_KEYS, ID_CARD_15, "$1******$2");
             state.textRules.add(new MaskRule(MOBILE, "$1****$2"));
             state.textRules.add(new MaskRule(ID_CARD, "$1**********$2"));
+            state.textRules.add(new MaskRule(ID_CARD_15, "$1******$2"));
         }
 
         public Builder addTextRule(Pattern pattern, String replacement) {

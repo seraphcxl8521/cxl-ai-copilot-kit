@@ -1,5 +1,6 @@
 package com.cxl.ai.copilot.oauth;
 
+import com.cxl.ai.copilot.core.error.AiException;
 import com.cxl.ai.copilot.core.principal.PrincipalContext;
 import com.cxl.ai.copilot.mcp.security.AgentTokenAuthenticator;
 import com.cxl.ai.copilot.oauth.autoconfigure.AgentOAuthProperties;
@@ -17,6 +18,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DefaultAgentTokenAuthenticatorTest {
@@ -62,6 +64,27 @@ class DefaultAgentTokenAuthenticatorTest {
         assertEquals(PrincipalContext.ActorType.AGENT, agent.principal().actorType());
         assertTrue(agent.principal().hasAuthority("agent:read"));
         assertEquals(java.util.Set.of("r1"), agent.principal().scopeValues("region"));
+    }
+
+    @Test
+    void validatesIssuerClockSkewAndExpectedAudience() {
+        AgentJwtTokenCodec issuerCodec = new AgentJwtTokenCodec(SECRET, "https://issuer.example", 30);
+        String token = issuerCodec.issueAccessToken("t1", "u1", "TENANT", "client-a", GRANT_ID,
+                List.of("agent:read"), Map.of(), 3600);
+        assertEquals("https://issuer.example", issuerCodec.parseAndVerify(token).issuer());
+        AgentJwtTokenCodec otherIssuer = new AgentJwtTokenCodec(SECRET, "https://other.example", 30);
+        assertThrows(AiException.class, () -> otherIssuer.parseAndVerify(token));
+
+        AgentOAuthProperties properties = new AgentOAuthProperties();
+        properties.setAllowedScopes(List.of("agent:read"));
+        properties.setRequiredScope("agent:read");
+        properties.setJwtExpectedAudience("OTHER");
+        DefaultAgentTokenAuthenticator strict = new DefaultAgentTokenAuthenticator(
+                properties, issuerCodec, grantStore);
+        assertFalse(strict.authenticate(token).isPresent());
+
+        properties.setJwtExpectedAudience("TENANT");
+        assertTrue(strict.authenticate(token).isPresent());
     }
 
     @Test

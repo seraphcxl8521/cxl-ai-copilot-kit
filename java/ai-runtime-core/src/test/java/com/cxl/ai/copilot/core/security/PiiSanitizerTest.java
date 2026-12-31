@@ -22,6 +22,7 @@ class PiiSanitizerTest {
         PiiSanitizer sanitizer = new PiiSanitizer(objectMapper);
         assertEquals("联系 138****1234 或 139****5678", sanitizer.sanitizeText("联系 13812341234 或 13912345678"));
         assertEquals("证件 1101**********1234", sanitizer.sanitizeText("证件 110101199001011234"));
+        assertEquals("证件 110101******123", sanitizer.sanitizeText("证件 110101900101123"));
 
         Map<String, Object> input = new LinkedHashMap<>();
         input.put("customerMobile", "13812341234");

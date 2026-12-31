@@ -28,6 +28,7 @@ public class KnowledgeBundleLoader {
     private final AiAssistantProperties properties;
     private volatile KnowledgeBundle bundle;
     private volatile long loadedManifestModified = -1L;
+    private volatile boolean warnedMissingExternal;
 
     public KnowledgeBundleLoader(ObjectMapper objectMapper, AiAssistantProperties properties) {
         this.objectMapper = objectMapper;
@@ -36,20 +37,27 @@ public class KnowledgeBundleLoader {
 
     public synchronized void load() {
         try {
-            this.bundle = readBundle();
-            Path external = externalDirectory();
-            if (external != null) {
-                Path manifestFile = external.resolve(MANIFEST_FILE);
-                this.loadedManifestModified = Files.isRegularFile(manifestFile)
-                        ? Files.getLastModifiedTime(manifestFile).toMillis() : -1L;
-            }
-            log.info("KnowledgeBundle loaded: {} chunks, {} routes, {} glossary terms, {} unsupported boundaries",
-                    bundle.chunks().size(), bundle.routes().size(),
-                    bundle.glossary().size(), bundle.unsupported().size());
-            List<String> mismatched = verifyAgainstManifest();
+            KnowledgeBundle loaded = readBundle();
+            List<String> mismatched = verifyAgainstManifest(loaded);
             if (!mismatched.isEmpty()) {
+                if (properties.isVerifyChecksum() && properties.isFailOnChecksumMismatch()) {
+                    throw new IllegalStateException(
+                            "KnowledgeBundle sha256 does not match manifest: " + mismatched);
+                }
                 log.warn("KnowledgeBundle sha256 does not match manifest: {}", mismatched);
             }
+            Path external = externalDirectory();
+            long manifestModified = -1L;
+            if (external != null) {
+                Path manifestFile = external.resolve(MANIFEST_FILE);
+                manifestModified = Files.isRegularFile(manifestFile)
+                        ? Files.getLastModifiedTime(manifestFile).toMillis() : -1L;
+            }
+            this.bundle = loaded;
+            this.loadedManifestModified = manifestModified;
+            log.info("KnowledgeBundle loaded: {} chunks, {} routes, {} glossary terms, {} unsupported boundaries",
+                    loaded.chunks().size(), loaded.routes().size(),
+                    loaded.glossary().size(), loaded.unsupported().size());
         } catch (IOException ex) {
             throw new IllegalStateException("Failed to load KnowledgeBundle", ex);
         }
@@ -101,8 +109,12 @@ public class KnowledgeBundleLoader {
     }
 
     public List<String> verifyAgainstManifest() throws IOException {
-        KnowledgeBundle current = bundle();
-        if (current.manifest() == null || current.manifest().sha256() == null) {
+        return verifyAgainstManifest(bundle());
+    }
+
+    private List<String> verifyAgainstManifest(KnowledgeBundle current) {
+        if (!properties.isVerifyChecksum()
+                || current.manifest() == null || current.manifest().sha256() == null) {
             return List.of();
         }
         if (!current.manifest().sha256().equals(KnowledgeSearchService.sha256(current.payloadText()))) {
@@ -175,7 +187,10 @@ public class KnowledgeBundleLoader {
         }
         Path dir = Path.of(configured.trim()).toAbsolutePath().normalize();
         if (!Files.isDirectory(dir)) {
-            log.warn("cxl.ai.assistant.knowledge-dir does not exist, falling back to classpath bundle: {}", dir);
+            if (!warnedMissingExternal) {
+                warnedMissingExternal = true;
+                log.warn("cxl.ai.assistant.knowledge-dir does not exist, falling back to classpath bundle: {}", dir);
+            }
             return null;
         }
         return dir;

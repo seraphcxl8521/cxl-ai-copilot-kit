@@ -8,6 +8,7 @@ import com.cxl.ai.copilot.assistant.store.InMemoryAssistantMessageStore;
 import com.cxl.ai.copilot.assistant.store.InMemoryAssistantSessionStore;
 import com.cxl.ai.copilot.assistant.store.JdbcAssistantMessageStore;
 import com.cxl.ai.copilot.assistant.store.JdbcAssistantSessionStore;
+import com.cxl.ai.copilot.runtime.autoconfigure.AiRuntimeAutoConfiguration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
@@ -26,7 +27,7 @@ class AiAssistantAutoConfigurationTest {
     private ApplicationContextRunner runner(Path tempDir) throws Exception {
         KnowledgeTestFixtures.writeBundle(tempDir, new ObjectMapper());
         return new ApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(AiAssistantAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(AiRuntimeAutoConfiguration.class, AiAssistantAutoConfiguration.class))
                 .withPropertyValues("cxl.ai.assistant.knowledge-dir=" + tempDir);
     }
 

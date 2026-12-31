@@ -7,6 +7,7 @@ import com.cxl.ai.copilot.oauth.store.InMemoryOAuthClientStore;
 import com.cxl.ai.copilot.oauth.store.InMemoryOAuthGrantStore;
 import com.cxl.ai.copilot.oauth.store.OAuthClientStore;
 import com.cxl.ai.copilot.oauth.store.OAuthGrantStore;
+import com.cxl.ai.copilot.runtime.autoconfigure.AiRuntimeAutoConfiguration;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.autoconfigure.AutoConfigurations;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -21,7 +22,7 @@ class AgentOAuthAutoConfigurationTest {
 
     private ApplicationContextRunner runner() {
         return new ApplicationContextRunner()
-                .withConfiguration(AutoConfigurations.of(AgentOAuthAutoConfiguration.class))
+                .withConfiguration(AutoConfigurations.of(AiRuntimeAutoConfiguration.class, AgentOAuthAutoConfiguration.class))
                 .withPropertyValues("cxl.ai.oauth.jwt-secret=" + JWT_SECRET);
     }
 
@@ -40,7 +41,8 @@ class AgentOAuthAutoConfigurationTest {
     void oauthDefaultAuthenticatorWinsOverMcpFallbackWhenBothAutoConfigurationsLoad() {
         new ApplicationContextRunner()
                 .withConfiguration(AutoConfigurations.of(
-                        AgentOAuthAutoConfiguration.class, AgentMcpAutoConfiguration.class))
+                        AiRuntimeAutoConfiguration.class, AgentOAuthAutoConfiguration.class,
+                        AgentMcpAutoConfiguration.class))
                 .withPropertyValues("cxl.ai.oauth.jwt-secret=" + JWT_SECRET)
                 .run(context -> {
                     assertNull(context.getStartupFailure(), String.valueOf(context.getStartupFailure()));

@@ -166,7 +166,8 @@ public class KnowledgeSearchService {
                 .comparingDouble(KnowledgeModels.SearchHit::score).reversed()
                 .thenComparing(hit -> hit.chunk().priority(), Comparator.reverseOrder())
                 .thenComparing(hit -> hit.chunk().id()));
-        List<KnowledgeModels.SearchHit> limited = hits.size() <= limit ? hits : hits.subList(0, limit);
+        int safeLimit = Math.max(1, limit);
+        List<KnowledgeModels.SearchHit> limited = hits.size() <= safeLimit ? hits : hits.subList(0, safeLimit);
         return new KnowledgeModels.SearchResult(List.copyOf(limited), "BM25");
     }
 

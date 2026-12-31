@@ -14,61 +14,32 @@ import com.cxl.ai.copilot.assistant.store.AssistantSessionStore;
 import com.cxl.ai.copilot.core.llm.OpenAiCompatClient;
 import com.cxl.ai.copilot.core.principal.PrincipalResolver;
 import com.cxl.ai.copilot.core.security.AiRateLimiter;
-import com.cxl.ai.copilot.core.security.InMemoryRateLimiter;
 import com.cxl.ai.copilot.core.security.PiiSanitizer;
-import com.cxl.ai.copilot.core.support.DefaultIdGenerator;
 import com.cxl.ai.copilot.core.support.IdGenerator;
-import com.cxl.ai.copilot.core.tool.AiTool;
 import com.cxl.ai.copilot.core.tool.AiToolRegistry;
-import org.springframework.beans.factory.ObjectProvider;
+import com.cxl.ai.copilot.runtime.autoconfigure.AiRuntimeAutoConfiguration;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.boot.autoconfigure.jackson.JacksonAutoConfiguration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 
-import java.util.Optional;
-
-@AutoConfiguration(after = JacksonAutoConfiguration.class, afterName = "org.springframework.boot.autoconfigure.jdbc.JdbcClientAutoConfiguration")
+@AutoConfiguration(after = AiRuntimeAutoConfiguration.class, afterName = {
+        "org.springframework.boot.autoconfigure.jackson.JacksonAutoConfiguration",
+        "org.springframework.boot.jackson.autoconfigure.JacksonAutoConfiguration",
+        "org.springframework.boot.jackson2.autoconfigure.Jackson2AutoConfiguration",
+        "org.springframework.boot.autoconfigure.jdbc.JdbcClientAutoConfiguration",
+        "org.springframework.boot.jdbc.autoconfigure.JdbcClientAutoConfiguration",
+        "org.springframework.boot.autoconfigure.transaction.TransactionAutoConfiguration"
+})
 @Import({AssistantJdbcStoreConfiguration.class, AssistantInMemoryStoreConfiguration.class})
 @EnableScheduling
 @EnableConfigurationProperties(AiAssistantProperties.class)
 @ConditionalOnProperty(prefix = "cxl.ai.assistant", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class AiAssistantAutoConfiguration {
-
-    @Bean
-    @ConditionalOnMissingBean
-    public ObjectMapper assistantObjectMapper() {
-        return new ObjectMapper().findAndRegisterModules();
-    }
-
-    @Bean
-    @ConditionalOnMissingBean
-    public PiiSanitizer piiSanitizer(ObjectMapper objectMapper) {
-        return new PiiSanitizer(objectMapper);
-    }
-
-    @Bean
-    @ConditionalOnMissingBean
-    public AiRateLimiter aiRateLimiter() {
-        return new InMemoryRateLimiter();
-    }
-
-    @Bean
-    @ConditionalOnMissingBean
-    public IdGenerator idGenerator() {
-        return new DefaultIdGenerator();
-    }
-
-    @Bean
-    @ConditionalOnMissingBean
-    public PrincipalResolver principalResolver() {
-        return Optional::empty;
-    }
 
     @Bean
     @ConditionalOnMissingBean
@@ -79,7 +50,11 @@ public class AiAssistantAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     public KnowledgeBundleLoader knowledgeBundleLoader(ObjectMapper objectMapper, AiAssistantProperties properties) {
-        return new KnowledgeBundleLoader(objectMapper, properties);
+        KnowledgeBundleLoader loader = new KnowledgeBundleLoader(objectMapper, properties);
+        if (properties.isFailFast()) {
+            loader.load();
+        }
+        return loader;
     }
 
     @Bean
@@ -98,12 +73,6 @@ public class AiAssistantAutoConfiguration {
     @ConditionalOnMissingBean
     public SuggestionProvider suggestionProvider() {
         return new SuggestionProvider.Default();
-    }
-
-    @Bean
-    @ConditionalOnMissingBean
-    public AiToolRegistry aiToolRegistry(ObjectProvider<AiTool> tools) {
-        return new AiToolRegistry(tools.orderedStream().toList());
     }
 
     @Bean
